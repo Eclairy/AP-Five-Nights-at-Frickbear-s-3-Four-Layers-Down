@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from BaseClasses import Region, Location, Item, Entrance, ItemClassification, CollectionState, LocationProgressType
 from worlds.AutoWorld import World
 from .data import DATA
-from .Options import FnafOptions, fnaf_option_groups
+from .Options import FnafOptions, fnaf_option_groups, NEVER_START
 from .Rules import parse_rule, tree_rule, t_and, t_or, T_TRUE, T_FALSE
 from .achievements import ACHIEVEMENTS
 
@@ -266,6 +266,8 @@ class FnafWorld(World):
             raise Exception("At least one mode (FB or FLD) must be enabled.")
         if self.fld and not self.options.nightguard_select.value:
             raise Exception("Select at least one Nightguard for FLD.")
+        if self.fld and not self.options.minigames.value:
+            self.options.nightguard_select.value -= {"The Boss", "Sally"}
         if self.fld and self.options.fld_goal.value in (2, 3) and self.options.multi_round_10_goal_count.value > len(self.options.nightguard_select.value):
             raise Exception("Multi-Round 10 Count cannot be higher than the number of selected Nightguards.")
         self.start_picks = self.pick_start()
@@ -661,8 +663,13 @@ class FnafWorld(World):
                 if idx == ng_idx
             )
 
-            if chosen not in selected:
-                chosen = sorted(selected)[0]
+            blocked = set(NEVER_START)
+            if self.options.cassie_requires_mask.value and self._ability_enabled("Mask") and "Mask" not in granted:
+                blocked.add("Cassie")
+            if not selected - blocked:
+                raise Exception("Select at least one Nightguard that can be played from the start (not Strings, The Boss, Sally, or Cassie if she requires the Mask).")
+            if chosen not in selected or chosen in blocked:
+                chosen = sorted(selected - blocked)[0]
 
             picks.append(chosen)
 
@@ -784,7 +791,7 @@ class FnafWorld(World):
 
     def _is_bulk(self, name):
         return (name in FLD_POOL or name.startswith("Progressive Round")
-                or name in DATA["groups"]["Nightguards"] or name in DATA["groups"].get("Minigames", []))
+                or (name in DATA["groups"]["Nightguards"] and name not in NEVER_START) or name in DATA["groups"].get("Minigames", []))
 
     def pre_fill(self):
         self._open_first_sphere()
@@ -1263,9 +1270,6 @@ class FnafWorld(World):
                     ng, rnd = mm.group(1), int(mm.group(2))
                     need = fld_cumulative(self.options.fld_difficulty.value, rnd, ng == "Henry")
                     parts.append(["q", need + (rnd if ng == "Old Man Consequences" else 0)])
-                    if ng == "The Boss" and self.options.fld_boss_requires_minigames.value and self.options.minigames.value:
-                        parts.append(ability)
-                        parts.append(tree_rule("|@Minigames:1|", self, known))
                 if "FLD Shops" in self.location_data[name].get("cats", []):
                     first = fld_cumulative(self.options.fld_difficulty.value, 1, False)
                     parts.append(t_or([["i", "Edwin", 1], ["q", first]]))
@@ -1644,19 +1648,6 @@ class FnafWorld(World):
 
                 loc.access_rule = money_rule
 
-        if self.fld and self.options.fld_boss_requires_minigames.value and self.options.minigames.value:
-            for name in list(self.locs):
-                if not name.startswith("FLD - The Boss - Survive Round"):
-                    continue
-                prev_boss = self.locs[name].access_rule
-
-                def boss_rule(state, prev=prev_boss):
-                    ok = prev(state) if callable(prev) else prev
-                    return bool(ok) and (not self._ability_enabled("Mini-Game Ability")
-                                         or state.has("Mini-Game Ability", self.player)) and state.has_group("Minigames", self.player, 1)
-
-                self.locs[name].access_rule = boss_rule
-
         for name, game in ARCADE_ACHIEVEMENTS.items():
             board = f"FB - Collect {game} Arcade Board"
             if name in self.locs and board in self.locs:
@@ -1763,14 +1754,10 @@ class FnafWorld(World):
         if self.fld:
             selected = set(self.options.nightguard_select.value)
 
-            for ev, req in DATA["events"].items():
-                if ev.startswith("Round 10 Access - ") and ev[len("Round 10 Access - "):] not in selected:
-                    continue
-
-                rule = parse_rule(req, self, known)
-
-                if rule is not True:
-                    self.locs[f"Evt - {ev}"].access_rule = rule
+            round_10 = {g: self.locs[f"FLD - {g} - Survive Round 10"].access_rule for g in sorted(selected)}
+            for g, rule in round_10.items():
+                self.locs[f"Evt - Round 10 Access - {g}"].access_rule = rule
+            self.locs["Evt - Round 10 Access"].access_rule = lambda state: any(r(state) for r in round_10.values())
 
         goal_rules = []
 

@@ -127,10 +127,10 @@ Everything is on by default unless it says otherwise.
 - Four Layers Down Difficulty: Easy, Normal, Hard (default), Lunatic, Nightmare
 - Four Layers Down Goal: Round 10 (default), Phony Boss, Multi-Round 10, Multi-Phony Boss
 - Multi-Round 10 Count: how many nightguards you need for the Multi goals, 1 to 21 (default 2).
-- Starting Nightguard
+- Starting Nightguard (not Strings, The Boss or Sally, they can't be played at the start)
 - Nightguard Select: which nightguards can show up (all by default).
 - Round Type: Global (default) or Per Nightguard.
-- The Boss Requires Minigames: The Boss's rounds need Mini-Game Ability and at least one minigame.
+- Cassie Requires Mask: Cassie's rounds need the Mask.
 
 **Other**
 

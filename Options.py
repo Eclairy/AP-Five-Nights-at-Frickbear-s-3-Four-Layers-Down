@@ -28,9 +28,10 @@ class StartWithRandomAbility(Toggle):
     default = 0
 
 
-class FldBossMinigames(Toggle):
-    """When on, Boss rounds require the Mini-Game Ability and at least one minigame, because the Boss grants minigame tokens."""
-    display_name = "The Boss Requires Minigames"
+class CassieRequiresMask(Toggle):
+    """Cassie's rounds require the Mask, because her power drains very fast and only the Mask refills it.
+    When on, she is not given as the starting Nightguard unless you also start with the Mask."""
+    display_name = "Cassie Requires Mask"
     default = 1
 
 
@@ -229,13 +230,17 @@ class MultiRound10Count(Range):
     default = 2
 
 
+NEVER_START = ("Strings", "The Boss", "Sally")
+
 _starting_ng_attrs = {
-    "__doc__": "Choose the Nightguard given at the start of the game.",
+    "__doc__": "Choose the Nightguard given at the start of the game. Strings, The Boss and Sally cannot be picked: they need abilities or minigames first.",
     "display_name": "Starting Nightguard",
     "default": 1,
 }
 
 for _idx, _key, _name in _DATA["nightguard_start"]:
+    if _name in NEVER_START:
+        continue
     _starting_ng_attrs[
         "option_" + _key.replace(" ", "_").replace("-", "_").replace("'", "")
     ] = _idx
@@ -268,7 +273,7 @@ class FnafOptions(PerGameCommonOptions):
     vents_ability: VentsAbility
     night_shop_ability: NightShopAbility
     minigame_ability: MiniGameAbility
-    fld_boss_requires_minigames: FldBossMinigames
+    cassie_requires_mask: CassieRequiresMask
     fld_difficulty: FldDifficulty
     progressive_camera: ProgressiveCamera
     flashlight: Flashlight
@@ -348,7 +353,7 @@ fnaf_option_groups = [
     OptionGroup(
         "Four Layers Down",
         [
-            FldBossMinigames,
+            CassieRequiresMask,
             FldDifficulty,
             FldEnabled,
             FldGoal,
