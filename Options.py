@@ -131,7 +131,8 @@ class NightShopItems(Toggle):
 
 
 class Minigames(Toggle):
-    """Enables the minigame checks (Story Mode and Four Layers Down)."""
+    """Minigames are items, and the minigame checks exist (Story Mode and Four Layers Down).
+    When off, you have every minigame from the start and those checks are removed."""
     display_name = "Minigames"
     default = 1
 

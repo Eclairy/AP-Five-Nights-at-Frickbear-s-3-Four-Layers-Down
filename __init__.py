@@ -16,10 +16,8 @@ LOC_IDS = {}
 SALVAGE_ITEMS = {1: "Freddy Fazbear's Pizza Access", 2: "New & Improved Freddy Fazbear's Pizza Access", 3: "Fazbear's Fright Access", 4: "William's Woods Access", 5: "Circus Baby's Entertainment & Rentals Access"}
 SALVAGE_INDEX = {name: k for k, name in SALVAGE_ITEMS.items()}
 PLACE_NAMES = {k: v.replace(" Access", "") for k, v in SALVAGE_ITEMS.items()}
-TOKEN_COUNTERS = 2
 PROGRESSION_FILL = 0.8
 MIN_SPHERE_1 = 6
-CHEAP_SHOP = {"King's Prize", "Rewind Clock", "Battery Pack", "Snowcone", "Golden Cupcake", "AR Mask"}
 SHOP_ACHIEVEMENTS = ("Achievement - Better Safe Than Sorry", "Achievement - Money Moves", "Achievement - Think Fast, Chucklenuts")
 GATE_ITEM = {1: "Hatchet", 2: "Parts and Service Key", 3: "Wall Code", 4: "Locked Box Code"}
 ABILITY_ITEMS = ["Camera Ability", "Vents Ability", "Night Shop Ability", "Mini-Game Ability", "Turnaround Ability", "Flashlight", "Mask",
@@ -266,8 +264,9 @@ class FnafWorld(World):
             raise Exception("At least one mode (FB or FLD) must be enabled.")
         if self.fld and not self.options.nightguard_select.value:
             raise Exception("Select at least one Nightguard for FLD.")
-        if self.fld and not self.options.minigames.value:
-            self.options.nightguard_select.value -= {"The Boss", "Sally"}
+        if not self.options.minigames.value:
+            for cartridge in DATA["groups"]["Minigames"]:
+                self.multiworld.push_precollected(self.create_item(cartridge))
         if self.fld and self.options.fld_goal.value in (2, 3) and self.options.multi_round_10_goal_count.value > len(self.options.nightguard_select.value):
             raise Exception("Multi-Round 10 Count cannot be higher than the number of selected Nightguards.")
         self.start_picks = self.pick_start()
@@ -404,9 +403,6 @@ class FnafWorld(World):
 
             if "FLD Shops" in loc.get("cats", []) and (not self.options.night_shop_items.value
                                                        or any(name == f"FLD - Shop - {s}" for s in REMOVED_SHOPS)):
-                continue
-
-            if not self.options.minigames.value and name in ("Night Shop - Pickles", "Achievement - True Happiness Achieved"):
                 continue
 
             if "Upgrades" in loc.get("cats", []):
@@ -914,42 +910,14 @@ class FnafWorld(World):
         members, need = self._mask_members(k)
         return ["c", need] + [[a, T_TRUE] for a in members]
 
-    def _token_pool(self):
-        return [a for a, alts in SURVIVAL_REQUIREMENTS.items() if alts and a in _BONUS_INSPECT_NAMES]
-
-    def _token_need(self, name):
-        item = name[len("Night Shop - "):] if name.startswith("Night Shop - ") else ""
-        return 1 if item in CHEAP_SHOP else TOKEN_COUNTERS
-
     def _tasty(self):
         return self.options.upgrades.value
 
-    def _token_source(self, state, need=TOKEN_COUNTERS):
-        if self._minigame_money(state):
-            return True
-        if self._tasty() and state.has("Tasty Investment", self.player):
-            return True
-        if self.options.minigames.value:
-            return False
-        n = 0
-        for a in self._token_pool():
-            if state.has(a, self.player) and self._survival_requirement(f"Survive a Night with {a} Active", state):
-                n += 1
-                if n >= need:
-                    return True
-        return False
+    def _token_source(self, state):
+        return self._combo_ok([("Minigames", 1)], state) or bool(self._tasty() and state.has("Tasty Investment", self.player))
 
-    def _minigame_money(self, state):
-        return bool(self.options.minigames.value) and self._combo_ok([("Minigames", 1)], state)
-
-    def _minigame_money_tree(self):
-        return self._combo_tree([("Minigames", 1)]) if self.options.minigames.value else T_FALSE
-
-    def _token_tree(self, need=TOKEN_COUNTERS):
-        tasty = ["i", "Tasty Investment", 1] if self._tasty() else T_FALSE
-        if self.options.minigames.value:
-            return t_or([self._minigame_money_tree(), tasty])
-        return t_or([tasty, ["c", need] + [[a, self._survival_tree(a)] for a in self._token_pool()]])
+    def _token_tree(self):
+        return t_or([self._combo_tree([("Minigames", 1)]), ["i", "Tasty Investment", 1] if self._tasty() else T_FALSE])
 
     def _bonus_rule(self, anim):
         p, slot = self.bonus_slots[anim]
@@ -1051,8 +1019,6 @@ class FnafWorld(World):
             return bool(self.options.night_shop_ability.value)
         if item == "Mini-Game Ability":
             return bool(self.options.minigame_ability.value)
-        if item == "Minigames":
-            return bool(self.options.minigames.value)
         if item in ("LeftDoors", "RightDoors"):
             return bool(self.options.doors.value)
         if item == "Flashlight":
@@ -1232,7 +1198,7 @@ class FnafWorld(World):
                 elif name.startswith("Night Shop - "):
                     locs[name] = tree_rule(req, self, known)
                     if name != "Night Shop - Pickles":
-                        locs[name] = t_and([locs[name], self._token_tree(self._token_need(name))])
+                        locs[name] = t_and([locs[name], self._token_tree()])
             for name, d in ACHIEVEMENTS.items():
                 if name in self.locs:
                     locs[name] = out["ach"][str(d["trophy"])]
@@ -1508,9 +1474,9 @@ class FnafWorld(World):
         for _ns in [n for n in self.locs if n.startswith("Night Shop - ") and n != "Night Shop - Pickles"]:
             _prev_ns = self.locs[_ns].access_rule
 
-            def _ns_rule(state, prev=_prev_ns, need=self._token_need(_ns)):
+            def _ns_rule(state, prev=_prev_ns):
                 ok = prev(state) if callable(prev) else prev
-                return bool(ok) and self._token_source(state, need)
+                return bool(ok) and self._token_source(state)
 
             self.locs[_ns].access_rule = _ns_rule
 

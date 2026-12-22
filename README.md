@@ -106,7 +106,8 @@ Everything is on by default unless it says otherwise.
 
 **Checks**
 
-- Upgrades, Night Shop Items, Minigames, Achievements
+- Upgrades, Night Shop Items, Achievements
+- Minigames: if it's off you have all the minigames from the start and there are no minigame checks.
 - Custom Night: the preset checks.
 - Custom Night Animatronics: make your own Custom Nights and get the "Survive a Night with X" checks. If it's off you only have the presets.
 - Jumpscare Sanity (off): the first jumpscare of each animatronic is a check.
