@@ -1,5 +1,7 @@
 # Frickbears 3 Archipelago
 
+AI Disclaimer : I used AI a lot for the code, i'm sorry if it bothers anyone but i wanted to play an Archipelago for the new version of the game
+
 [Archipelago](https://archipelago.gg) randomizer for Five Nights at Frickbear's 3 and Four Layers Down (FLD). You can play Story, FLD, or both in the same slot. Made for game version 2.2.4.
 
 You need the apworld and a modded `data.win`, both are in the [release](https://github.com/Eclairy/AP-Five-Nights-at-Frickbear-s-3-Four-Layers-Down/releases). How to install is at the bottom.
