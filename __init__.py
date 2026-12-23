@@ -87,6 +87,9 @@ DATA["locations"]["FB - Inspect Bear5 Poster"] = {'cats': ["Fazbear's Fright"], 
 
 for _n in [n[len("Survive a Night with "):-len(" Active")] for n in list(DATA["locations"]) if n.startswith("Survive a Night with ")]:
     DATA["locations"][f"Jumpscare - {_n}"] = {'cats': ['Jumpscare'], 'region': 'Shared', 'req': f"|{_n}|"}
+NO_JUMPSCARE = {"BB", "JJ", "Shadow Freddy", "The Phantoms", "Lolbit", "Helpy", "Music Man", "Mr. Hippo", "Malhare", "Coffee", "Rodney",
+                "Chica's Magic Rainbow", "Bonnet", "Electrobab", "Trash Gang", "Freddy Frostbear", "White Tiger", "Sleepy Moon", "Doofas",
+                "Vlad & Clara", "Endoplush"}
 
 for _n, _c in (("Progressive Lockdown Protocol", 3), ("Block-1", 1)):
     DATA["items"].setdefault(_n, {**DATA["items"]["Fuzzy Dice"], "count": _c})
@@ -227,8 +230,6 @@ MONITOR_ABILITIES = ("Camera Ability", "Vents Ability", "Night Shop Ability", "M
 EARLY_DIVERSE_THREATS = 4
 EARLY_DISTINCT_ABILITIES = 4
 
-SLEEPY_ALTS = {}
-
 FLD_POOL = sorted((set(DATA["story_anim"]) | BONUS_ANIM | set(DATA["fld_anim"])) - {"LolzHax", "Lolzhax"})
 FLD_FREE_START = sorted(a for a in FLD_POOL if a not in SURVIVAL_REQUIREMENTS and a not in START_EXCLUDED)
 FLD_DIFFICULTY = {0: (3, 1, 1), 1: (3, 3, 2), 2: (4, 2, 1), 3: (4, 5, 2), 4: (5, 3, 1)}
@@ -294,21 +295,7 @@ class FnafWorld(World):
             name = f"FB - Survive Night {k}"
             if name not in self.location_data:
                 continue
-            j = order[k - 2]
-            place = PLACE_NAMES[j]
-            diff = " OR ".join(
-                f"({{YamlCompare(story_difficulty = {d})}} AND |@{place} Animatronics:{d + 1}|)" for d in range(4))
-            goal_anim = next((a for a, p in self.place_assign.items() if p == j and a in self.goals), None)
-            items = f"|{GATE_ITEM[j]}| AND |{goal_anim}|" if (j in GATE_ITEM and goal_anim) else f"|{GATE_ITEM.get(j, 'Hatchet')}|"
-            m = k - 1
-            mask = f"|Progressive Present:{m}| AND |{MASK_NAMES[m]} Mask|"
-            talbert = " AND |Talbert's Files|" if j == 4 else ""
-            goal = (f"({{YamlCompare(story_goal = 0)}} OR ({{YamlCompare(story_goal = 1)}} AND {items}) OR "
-                    f"({{YamlCompare(story_goal = 2)}}{talbert}) OR ({{YamlCompare(story_goal = 3)}} AND {mask}) OR "
-                    f"({{YamlCompare(story_goal = 4)}} AND {items}{talbert} AND {mask}))")
-            d = dict(self.location_data[name])
-            d["req"] = f"(({diff}))"
-            self.location_data[name] = d
+            self.location_data[name] = {**self.location_data[name], "req": ""}
         for a in _BONUS_INSPECT_NAMES:
             name = f"FB - Inspect {a}"
             if a not in self.place_assign and name in self.location_data:
@@ -389,7 +376,8 @@ class FnafWorld(World):
             if "Achievements" in loc.get("cats", []) and not self._achievement_enabled(loc):
                 continue
 
-            if "Jumpscare" in loc.get("cats", []) and not self.options.jumpscare_sanity.value:
+            if "Jumpscare" in loc.get("cats", []) and (not self.options.jumpscare_sanity.value
+                                                       or name[len("Jumpscare - "):] in NO_JUMPSCARE):
                 continue
 
             if not self.options.custom_night.value and self._is_custom_night_location(name, loc):
@@ -412,9 +400,7 @@ class FnafWorld(World):
                 if up == "Dead Ringer" and self.fld and self.options.fld_goal.value not in (1, 3):
                     continue
 
-            if side == "Story" and not self.options.minigames.value and (
-                "Arcade Board" in name or "Arcade Present" in name
-            ):
+            if not self.options.minigames.value and name.startswith("FB - Collect ") and name.endswith(" Arcade Board"):
                 continue
 
             if side == "FLD" and any(
@@ -445,29 +431,6 @@ class FnafWorld(World):
                 self.locs[name] = L
                 self.location_data[name] = dict(DATA["locations"].get(name, {"req": "", "region": "Story", "cats": []}))
             self._apply_salvage_order()
-
-        for base_anim, replaced_anim in self.salvage_replacements.items():
-            source_name = f"FB - Inspect {replaced_anim}"
-            target_name = f"FB - Inspect {base_anim}"
-
-            if source_name not in DATA["locations"]:
-                raise Exception(f"Missing location: {source_name}")
-
-            if target_name not in LOC_IDS:
-                raise Exception(f"Missing location ID: {target_name}")
-
-            location = DATA["locations"][source_name]
-
-            L = FnafLocation(
-                self.player,
-                target_name,
-                LOC_IDS[target_name],
-                self.regs["Story"]
-            )
-
-            self.regs["Story"].locations.append(L)
-            self.locs[target_name] = L
-            self.location_data[target_name] = location
 
         if self.fld:
             selected = set(self.options.nightguard_select.value)
@@ -627,8 +590,6 @@ class FnafWorld(World):
             self.random.shuffle(_pl)
             self.bonus_slots = {a: (_pl[i % 5], i // 5) for i, a in enumerate(_order)}
 
-            self.salvage_replacements = {}
-
             order = self.random.sample([1, 2, 3, 4], 4) + [5]
             self.salvage_order = order
             self.night_of_salvage = {salvage: k for k, salvage in enumerate(order, 1)}
@@ -649,7 +610,6 @@ class FnafWorld(World):
             self.salvage_order = [1, 2, 3, 4, 5]
             start_count = FLD_DIFFICULTY[self.options.fld_difficulty.value][0]
             picks = self.random.sample(FLD_FREE_START, start_count)
-            self.salvage_replacements = {}
 
         if self.fld:
             selected = set(self.options.nightguard_select.value)
@@ -806,10 +766,11 @@ class FnafWorld(World):
         held = {l.item.name: l for l in mw.get_filled_locations(self.player) if l.item.player == self.player and l.address}
         for name in names:
             here = held.get(name)
-            if here is None or here in early or here.locked:
+            if here is None or here in early or here.locked or here.progress_type == LocationProgressType.PRIORITY:
                 continue
             item = here.item
-            spots = [l for l in early if not l.locked and l.item and not l.item.advancement and l.item.player == self.player
+            spots = [l for l in early if not l.locked and l.progress_type != LocationProgressType.EXCLUDED
+                     and l.item and not l.item.advancement and l.item.player == self.player
                      and l.item.name not in UPGRADE_ABILITY and l.item_rule(item) and here.item_rule(l.item)]
             if not spots:
                 continue
@@ -878,19 +839,22 @@ class FnafWorld(World):
         "Camera 5", "Camera 6", "Camera 7", "Camera 8",
     )
 
-    def _fld_count_ok(self, state, need):
+    def _can_take(self, state, anim):
+        return not self.options.unlock_animatronics.value or state.has(anim, self.player)
+
+    def _playable_ok(self, state, anims, need):
         count = 0
-        for anim in FLD_POOL:
-            if anim == "Marionette" or not state.has(anim, self.player):
-                continue
-            if self._survival_requirement(f"Survive a Night with {anim} Active", state, fld=True):
-                count += 1
-                if count >= need:
-                    return True
+        for anim in anims:
+            if count >= need:
+                break
+            count += self._can_take(state, anim) and self._survival_requirement(anim, state)
         return count >= need
 
+    def _fld_count_ok(self, state, need):
+        return self._playable_ok(state, (a for a in FLD_POOL if a != "Marionette"), need)
+
     def _shop_tiers(self):
-        if not self.options.upgrades.value:
+        if not (self.story and self.options.upgrades.value):
             return {}
         names = sorted((n for n in self.locs if n.startswith("Upgrade - ") and n != "Upgrade - Dead Ringer"),
                        key=lambda n: (UPGRADE_BASE_PRICE.get(n[len("Upgrade - "):], 10), n))
@@ -904,7 +868,7 @@ class FnafWorld(World):
 
     def _mask_ok(self, k, state):
         members, need = self._mask_members(k)
-        return sum(1 for a in members if state.has(a, self.player)) >= need
+        return sum(1 for a in members if self._can_take(state, a)) >= need
 
     def _mask_tree(self, k):
         members, need = self._mask_members(k)
@@ -992,7 +956,6 @@ class FnafWorld(World):
             "progression_items": [n for n, d in DATA["items"].items() if (d["prog"] or n in ACHIEVEMENT_ITEMS) and n != "Tokens"],
             "progression_total": self._progression_total(),
             "start_animatronics": [self.item_name_to_id[a] for a in self.start_picks[:6] if a in self.item_name_to_id] if self.story else [],
-            "min_custom_animatronics": 4,
             "story_enabled": int(bool(self.story)),
             "story_goal": int(self.options.story_goal.value),
             "story_difficulty": int(self.options.story_difficulty.value),
@@ -1091,7 +1054,7 @@ class FnafWorld(World):
                 nodes.append(["i", item_name, count])
         return t_and(nodes)
 
-    def _survival_tree(self, animatronic, fld=False):
+    def _survival_tree(self, animatronic):
         if animatronic == "Golden Freddy":
             if not self.options.progressive_camera.value and self.options.mask.value:
                 return ["i", "Mask", 1]
@@ -1099,8 +1062,6 @@ class FnafWorld(World):
         alternatives = SURVIVAL_REQUIREMENTS.get(animatronic)
         if not alternatives:
             return T_TRUE
-        if fld:
-            alternatives = [c for c in alternatives if c not in SLEEPY_ALTS.get(animatronic, [])]
         return t_or([self._combo_tree(c) for c in alternatives])
 
     def _logic_for_mod(self):
@@ -1130,6 +1091,11 @@ class FnafWorld(World):
                     nights[k - 1] = t_and([nights[k - 1], ["i", SALVAGE_ITEMS[self.salvage_order[k - 2]], 1],
                                            ["c", need_c] + [[a, self._survival_tree(a)] for a in members]])
         nights = [t_or([["n", i + 1], nt]) if nt != T_FALSE else nt for i, nt in enumerate(nights)]
+
+        def night_reach(p):
+            if not self.story:
+                return T_TRUE
+            return t_and(nights[:1 if self.options.open_world.value else self.night_of_salvage[p]])
         for name, d in ACHIEVEMENTS.items():
             if name not in self.locs:
                 continue
@@ -1138,87 +1104,73 @@ class FnafWorld(World):
             else:
                 tr = tree_rule(d["req"], self, known)
                 places = {SALVAGE_INDEX[t] for t in re.findall(r"\|([^|]+)\|", d.get("req", "") or "") if t in SALVAGE_INDEX}
-                if places and self.story and not self.options.open_world.value:
-                    kmax = max(self.night_of_salvage[p] for p in places)
-                    tr = t_and([tr] + nights[:kmax])
+                tr = t_and([tr] + [night_reach(p) for p in sorted(places)])
             if name in SHOP_ACHIEVEMENTS:
                 tr = t_and([tr, self._token_tree()])
             out["ach"][str(d["trophy"])] = tr
         locs = {}
         shop = self._shop_tiers()
         out["shop"] = shop
-        if self.story:
-            ow = bool(self.options.open_world.value)
-
-            def night_reach(p):
-                return t_and(nights[:self.night_of_salvage[p]])
-            access_any = t_or([t_and([["i", it, 1]] + ([] if ow else [night_reach(p)])) for p, it in SALVAGE_ITEMS.items()])
-            for name, d in self.location_data.items():
-                if name not in self.locs:
-                    continue
-                req = d.get("req", "") or ""
-                found = sorted({SALVAGE_INDEX[t] for t in re.findall(r"\|([^|]+)\|", req) if t in SALVAGE_INDEX})
-                if name.startswith("FB - Survive Night "):
-                    k = int(name.split()[-1])
-                    locs[name] = t_and(nights[:k])
-                elif name.startswith("FB - Inspect "):
-                    a = name[len("FB - Inspect "):]
-                    if a in self.start_picks[:6]:
-                        locs[name] = tree_rule(req, self, known)
-                        continue
-                    if a in self.bonus_anim:
-                        bp, bs = self.bonus_slots[a]
-                        locs[name] = t_and([["i", "Progressive Backdoor Trading", bs + 1], nights[0], ["i", SALVAGE_ITEMS[bp], 1]] + ([] if ow else [night_reach(bp)]))
-                    elif a in BONUS_ANIM and a not in self.place_assign:
-                        locs[name] = t_and([nights[0], access_any])
-                    else:
-                        base = tree_rule(req, self, known)
-                        locs[name] = base if (ow or not found) else t_and([base] + [night_reach(p) for p in found])
-                elif name.startswith("Upgrade - "):
-                    base = tree_rule(req, self, known)
-                    places = found
-                    if name == "Upgrade - Talbert's Files":
-                        places = [self.salvage_order[2]]
-                    opts = []
-                    for p in places:
-                        nodes = [["i", SALVAGE_ITEMS[p], 1]]
-                        if not ow:
-                            nodes.append(night_reach(p))
-                        opts.append(t_and(nodes))
-                    if "Rockstar Freddy" in req and name != "Upgrade - Talbert's Files":
-                        opts.append(["i", "Rockstar Freddy", 1])
-                    tier = shop.get(name, 0)
-                    locs[name] = t_and([base, t_or(opts)] + ([["i", SHOP_ITEM, tier]] if tier else []))
-                elif name.startswith(("FB - Collect ", "FB - Upgrade Cadet", "FB - Parts and Service")):
-                    base = tree_rule(req, self, known)
-                    locs[name] = base if (ow or not found) else t_and([base] + [night_reach(p) for p in found])
-                    for _k in range(1, 5):
-                        if name == f"FB - Collect {MASK_NAMES[_k]} Mask":
-                            locs[name] = t_and([locs[name], self._mask_tree(_k)])
-                elif name.startswith("Night Shop - "):
+        access_any = t_or([t_and([["i", it, 1], night_reach(p)]) for p, it in SALVAGE_ITEMS.items()])
+        for name, d in self.location_data.items():
+            if name not in self.locs:
+                continue
+            req = d.get("req", "") or ""
+            found = sorted({SALVAGE_INDEX[t] for t in re.findall(r"\|([^|]+)\|", req) if t in SALVAGE_INDEX})
+            if name.startswith("FB - Survive Night "):
+                k = int(name.split()[-1])
+                locs[name] = t_and(nights[:k])
+            elif name.startswith("FB - Inspect "):
+                a = name[len("FB - Inspect "):]
+                if a in self.start_picks[:6]:
                     locs[name] = tree_rule(req, self, known)
-                    if name != "Night Shop - Pickles":
-                        locs[name] = t_and([locs[name], self._token_tree()])
-            for name, d in ACHIEVEMENTS.items():
-                if name in self.locs:
-                    locs[name] = out["ach"][str(d["trophy"])]
-            for name, d in self.location_data.items():
-                if name in self.locs and name not in locs and not name.startswith(("Survive a Night with ", "FB - Inspect ", "FLD - ", "Evt - ")):
-                    tr = tree_rule(d.get("req", "") or "", self, known)
-                    if any(c in ("Standard Presets", "Special Presets") for c in (d.get("cats") or [])):
-                        parts = [tr]
-                        for a in re.findall(r"\|([^|]+)\|", d.get("req", "") or ""):
-                            d_a = self.location_data.get(f"Survive a Night with {a} Active")
-                            if d_a:
-                                parts.append(tree_rule(d_a["req"], self, known))
-                            parts.append(self._survival_tree(a))
-                        tr = t_and(parts)
-                    locs[name] = tr
-            if "Gaming Hard?" in locs:
-                gx = [locs["Gaming Hard?"], self._combo_tree([("Progressive Camera Module", 4)])]
-                if self.options.minigames.value:
-                    gx.append(["g", "Minigames", 8])
-                locs["Gaming Hard?"] = t_and(gx)
+                    continue
+                if a in self.bonus_anim:
+                    bp, bs = self.bonus_slots[a]
+                    locs[name] = t_and([["i", "Progressive Backdoor Trading", bs + 1], ["i", SALVAGE_ITEMS[bp], 1], night_reach(bp)])
+                elif a in BONUS_ANIM and a not in self.place_assign:
+                    locs[name] = access_any
+                else:
+                    locs[name] = t_and([tree_rule(req, self, known)] + [night_reach(p) for p in found])
+            elif name.startswith("Upgrade - "):
+                base = tree_rule(req, self, known)
+                places = found
+                if name == "Upgrade - Talbert's Files":
+                    places = [self.salvage_order[2]]
+                opts = [t_and([["i", SALVAGE_ITEMS[p], 1], night_reach(p)]) for p in places]
+                if "Rockstar Freddy" in req and name != "Upgrade - Talbert's Files":
+                    opts.append(["i", "Rockstar Freddy", 1])
+                tier = shop.get(name, 0)
+                locs[name] = t_and([base, t_or(opts)] + (nights[:1] if self.story and found else []) + ([["i", SHOP_ITEM, tier]] if tier else []))
+            elif name.startswith(("FB - Collect ", "FB - Upgrade Cadet", "FB - Parts and Service")):
+                locs[name] = t_and([tree_rule(req, self, known)] + [night_reach(p) for p in found])
+                for _k in range(1, 5):
+                    if name == f"FB - Collect {MASK_NAMES[_k]} Mask":
+                        locs[name] = t_and([locs[name], self._mask_tree(_k)])
+            elif name.startswith("Night Shop - "):
+                locs[name] = tree_rule(req, self, known)
+                if name != "Night Shop - Pickles":
+                    locs[name] = t_and([locs[name], self._token_tree()])
+        for name, d in ACHIEVEMENTS.items():
+            if name in self.locs:
+                locs[name] = out["ach"][str(d["trophy"])]
+        for name, d in self.location_data.items():
+            if name in self.locs and name not in locs and not name.startswith(("Survive a Night with ", "FB - Inspect ", "FLD - ", "Evt - ")):
+                tr = tree_rule(d.get("req", "") or "", self, known)
+                if any(c in ("Standard Presets", "Special Presets") for c in (d.get("cats") or [])):
+                    parts = [tr]
+                    for a in re.findall(r"\|([^|]+)\|", d.get("req", "") or ""):
+                        d_a = self.location_data.get(f"Survive a Night with {a} Active")
+                        if d_a:
+                            parts.append(tree_rule(d_a["req"], self, known))
+                        parts.append(self._survival_tree(a))
+                    tr = t_and(parts)
+                locs[name] = tr
+        if "Gaming Hard?" in locs:
+            gx = [locs["Gaming Hard?"], self._combo_tree([("Progressive Camera Module", 4)])]
+            if self.options.minigames.value:
+                gx.append(["g", "Minigames", 8])
+            locs["Gaming Hard?"] = t_and(gx)
         ability = ["i", "Mini-Game Ability", 1] if self._ability_enabled("Mini-Game Ability") else T_TRUE
         for name, game in ARCADE_ACHIEVEMENTS.items():
             board = locs.get(f"FB - Collect {game} Arcade Board")
@@ -1226,7 +1178,7 @@ class FnafWorld(World):
                 key = str(ACHIEVEMENTS[name]["trophy"])
                 locs[name] = out["ach"][key] = t_or([out["ach"][key], t_and([board, ability])])
         if self.fld:
-            out["fld"] = {a: self._survival_tree(a, fld=True) for a in FLD_POOL if a != "Marionette"}
+            out["fld"] = {a: self._survival_tree(a) for a in FLD_POOL if a != "Marionette"}
             for name in self.locs:
                 if not name.startswith("FLD - "):
                     continue
@@ -1250,16 +1202,16 @@ class FnafWorld(World):
                 m = re.fullmatch(r"Night (\d) Cleared", str(t[1]))
                 if m and 1 <= int(m.group(1)) <= len(nights):
                     return t_and(nights[:int(m.group(1))])
+                if t[1] == "Round 10 Access":
+                    return t_or([v for n, v in out["locs"].items() if re.fullmatch(r"FLD - .+ - Survive Round 10", n)])
                 return t
             if kind == "c":
                 return ["c", t[1]] + [[mm[0], _fix(mm[1])] for mm in t[2:]]
             if kind in ("a", "o"):
                 return [kind] + [_fix(c) for c in t[1:]]
             return t
-        if self.story:
-            for _key in ("survive", "custom_base", "ach", "locs"):
-                out[_key] = {k: _fix(v) for k, v in out[_key].items()}
-            locs = out["locs"]
+        for _key in ("survive", "custom_base", "ach", "locs"):
+            out[_key] = {k: _fix(v) for k, v in out[_key].items()}
         used = set()
 
         def walk(t):
@@ -1274,12 +1226,7 @@ class FnafWorld(World):
             out["groups"][g] = list(self.item_name_groups.get(g, []))
         return out
 
-    def _survival_requirement(self, name, state, fld=False):
-        if not name.startswith("Survive a Night with "):
-            return True
-
-        animatronic = name[len("Survive a Night with "):-len(" Active")]
-
+    def _survival_requirement(self, animatronic, state):
         if animatronic == "Golden Freddy":
             if not self.options.progressive_camera.value and self.options.mask.value:
                 return state.has("Mask", self.player)
@@ -1287,9 +1234,6 @@ class FnafWorld(World):
         alternatives = SURVIVAL_REQUIREMENTS.get(animatronic)
         if not alternatives:
             return True
-        if fld:
-            alternatives = [c for c in alternatives if c not in SLEEPY_ALTS.get(animatronic, [])]
-
         return any(self._combo_ok(combo, state) for combo in alternatives)
 
     def _have(self, state, *items):
@@ -1303,20 +1247,18 @@ class FnafWorld(World):
         if not state.has(SALVAGE_ITEMS[j], self.player):
             return False
         members = [a for a in self.item_name_groups.get(f"{PLACE_NAMES[j]} Animatronics", []) if a not in self.goals]
-        need = int(self.options.story_difficulty.value) + 1
-        n = sum(1 for a in members if state.has(a, self.player) and self._survival_requirement(f"Survive a Night with {a} Active", state))
-        return n >= need
+        return self._playable_ok(state, members, int(self.options.story_difficulty.value) + 1)
 
     def _bad_ending_animatronics(self, state):
         for a in self.goals:
             j = self.place_assign.get(a)
             if j is None:
                 continue
-            if not (state.has(a, self.player) and state.has(SALVAGE_ITEMS[j], self.player)):
+            if not (self._can_take(state, a) and state.has(SALVAGE_ITEMS[j], self.player)):
                 return False
             if j in GATE_ITEM and not state.has(GATE_ITEM[j], self.player):
                 return False
-            if not self._survival_requirement(f"Survive a Night with {a} Active", state):
+            if not self._survival_requirement(a, state):
                 return False
         return True
 
@@ -1396,12 +1338,6 @@ class FnafWorld(World):
             _d["req"] = f"({_d['req']}) AND |@Minigames:8|" if _d.get("req") else "|@Minigames:8|"
             self.location_data[_tf] = _d
 
-        self._custom_pool = [
-            n[len("Survive a Night with "):-len(" Active")]
-            for n in self.location_data
-            if n.startswith("Survive a Night with ") and n in self.locs
-        ]
-
         for name, loc in self.location_data.items():
             if name not in self.locs:
                 continue
@@ -1409,29 +1345,13 @@ class FnafWorld(World):
             base_rule = parse_rule(loc['req'], self, known)
 
             if name.startswith("Survive a Night with "):
-                def survival_rule(state, base=base_rule, location=name):
-                    base_ok = base(state) if callable(base) else base
-
-                    if not base_ok:
-                        return False
-
-                    if not self._survival_requirement(location, state):
-                        return False
-
-                    me = location[len("Survive a Night with "):-len(" Active")]
-                    others = 0
-                    for other in self._custom_pool:
-                        if other == me or not state.has(other, self.player):
-                            continue
-                        if self._survival_requirement(f"Survive a Night with {other} Active", state):
-                            others += 1
-                            if others >= 3:
-                                return True
-                    return False
+                def survival_rule(state, base=base_rule, me=name[len("Survive a Night with "):-len(" Active")]):
+                    ok = base(state) if callable(base) else base
+                    return bool(ok) and self._survival_requirement(me, state)
 
                 self.locs[name].access_rule = survival_rule
 
-            elif self.story and any(c in ("Standard Presets", "Special Presets") for c in (loc.get("cats") or [])):
+            elif any(c in ("Standard Presets", "Special Presets") for c in (loc.get("cats") or [])):
                 members = re.findall(r"\|([^|]+)\|", loc.get("req", "") or "")
                 member_bases = {}
                 for a in members:
@@ -1446,7 +1366,7 @@ class FnafWorld(World):
                         b = mb.get(a, True)
                         if not (b(state) if callable(b) else b):
                             return False
-                        if not self._survival_requirement(f"Survive a Night with {a} Active", state):
+                        if not self._survival_requirement(a, state):
                             return False
                     return True
 
@@ -1455,7 +1375,7 @@ class FnafWorld(World):
             elif base_rule is not True:
                 self.locs[name].access_rule = base_rule
 
-        if self.story and "Gaming Hard?" in self.locs:
+        if "Gaming Hard?" in self.locs:
             gaming = self.locs["Gaming Hard?"]
             prev_gaming = gaming.access_rule
 
@@ -1507,26 +1427,6 @@ class FnafWorld(World):
 
 
         if self.story:
-            def night1_and_salvage(state):
-                if not state.has("Night 1 Cleared", self.player):
-                    return False
-                if self.options.open_world.value:
-                    return any(state.has(item, self.player) for item in SALVAGE_ITEMS.values())
-                for p, item in SALVAGE_ITEMS.items():
-                    if state.has(item, self.player) and state.has(f"Night {self.night_of_salvage[p]} Cleared", self.player):
-                        return True
-                return False
-
-            for anim in _BONUS_INSPECT_NAMES:
-                loc_name = f"FB - Inspect {anim}"
-                if loc_name not in self.locs:
-                    continue
-                if anim in self.bonus_anim:
-                    self.locs[loc_name].access_rule = self._bonus_rule(anim)
-                elif anim in BONUS_ANIM and anim not in self.place_assign:
-                    self.locs[loc_name].access_rule = night1_and_salvage
-
-        if self.story:
             ability_names = set(ABILITY_ITEMS)
             for anim in self.start_picks[:6]:
                 loc = self.locs.get(f"FB - Inspect {anim}")
@@ -1542,7 +1442,7 @@ class FnafWorld(World):
                     ok = prev(state) if callable(prev) else prev
                     if not ok:
                         return False
-                    return all(self._survival_requirement(f"Survive a Night with {a} Active", state) for a in starters)
+                    return all(self._survival_requirement(a, state) for a in starters)
 
                 n1_loc.access_rule = night1_rule
             need = int(self.options.story_difficulty.value) + 1
@@ -1558,15 +1458,7 @@ class FnafWorld(World):
                     ok = prev(state) if callable(prev) else prev
                     if not ok:
                         return False
-                    if not state.has(access_item, self.player):
-                        return False
-                    cnt = 0
-                    for a in members:
-                        if state.has(a, self.player) and self._survival_requirement(f"Survive a Night with {a} Active", state):
-                            cnt += 1
-                            if cnt >= need:
-                                return True
-                    return False
+                    return state.has(access_item, self.player) and self._playable_ok(state, members, need)
 
                 nk.access_rule = nightk_rule
 

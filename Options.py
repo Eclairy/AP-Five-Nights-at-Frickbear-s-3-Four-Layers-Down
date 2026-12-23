@@ -53,7 +53,7 @@ class MiniGameAbility(Toggle):
 
 
 class ProgressiveCamera(Toggle):
-    """Enables progressive camera upgrades, unlocking cameras in order from Camera 6 up to Camera 8."""
+    """Blocks each camera until its item is found (Camera 1 to Camera 8). Story Mode starts with a random one."""
     display_name = "Progressive Camera"
     default = 1
 
@@ -107,7 +107,7 @@ class Achievements(Toggle):
 
 
 class JumpscareSanity(Toggle):
-    """Every animatronic's first jumpscare on you is a check."""
+    """An animatronic's first jumpscare on you is a check (not for the harmless ones: they have no jumpscare)."""
     display_name = "Jumpscare Sanity"
     default = 0
 
@@ -132,7 +132,7 @@ class NightShopItems(Toggle):
 
 class Minigames(Toggle):
     """Minigames are items, and the minigame checks exist (Story Mode and Four Layers Down).
-    When off, you have every minigame from the start and those checks are removed."""
+    When off, you have every minigame from the start and those checks are removed, except the 5 presents (they lead to the masks)."""
     display_name = "Minigames"
     default = 1
 
@@ -153,15 +153,15 @@ class DeathLinkAmnesty(Range):
 
 
 class RandomizeAnimatronics(Toggle):
-    """Story Mode: randomizes which animatronics are found in each salvage location (the 4 boss animatronics stay in their place).
+    """Story Mode: randomizes which animatronics are found in each salvage location, and which 4 are needed for the Evil ending.
     When off, each location keeps its original animatronics (the ones used as starters or in Backdoor Trading are replaced)."""
     display_name = "Randomize Animatronics"
     default = 1
 
 
 class UnlockAnimatronics(Toggle):
-    """Story Mode: an animatronic can only be taken in a salvage location once you have received its item.
-    When off, any animatronic can be taken; its item is still needed for it to appear in your nights."""
+    """An animatronic can only be taken in a salvage location, or offered in Four Layers Down, once you have received its item.
+    When off, all of them are available there from the start, and their items only unlock them in Custom Night."""
     display_name = "Unlock Animatronics"
     default = 1
 
@@ -174,7 +174,7 @@ class UnlockSalvageLocations(Toggle):
 
 
 class OpenWorld(Toggle):
-    """Story Mode: you can visit any unlocked salvage location at any time from a menu (key F5 by default, changeable in the Archipelago menu),
+    """Story Mode: you can visit any unlocked salvage location at any time (AP button > Salvages),
     instead of only the one following each night."""
     display_name = "Open World"
     default = 0
