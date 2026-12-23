@@ -270,6 +270,7 @@ class FnafWorld(World):
                 self.multiworld.push_precollected(self.create_item(cartridge))
         if self.fld and self.options.fld_goal.value in (2, 3) and self.options.multi_round_10_goal_count.value > len(self.options.nightguard_select.value):
             raise Exception("Multi-Round 10 Count cannot be higher than the number of selected Nightguards.")
+        self.removed_shops = REMOVED_SHOPS | (set() if len(self.options.nightguard_select.value) >= 5 else {"Tipsy Bird"})
         self.start_picks = self.pick_start()
         self.story_start_anim = set(self.start_picks[:6]) if self.story else set()
         self.item_name_groups = dict(type(self).item_name_groups)
@@ -390,7 +391,7 @@ class FnafWorld(World):
                 continue
 
             if "FLD Shops" in loc.get("cats", []) and (not self.options.night_shop_items.value
-                                                       or any(name == f"FLD - Shop - {s}" for s in REMOVED_SHOPS)):
+                                                       or any(name == f"FLD - Shop - {s}" for s in self.removed_shops)):
                 continue
 
             if "Upgrades" in loc.get("cats", []):
@@ -677,7 +678,7 @@ class FnafWorld(World):
         if "FLD" in sides and self.fld:
             fld_enabled = name not in REMOVED_ITEMS
             if name in DATA["groups"].get("Four Layers Down Shops", []) and (not self.options.night_shop_items.value
-                                                                             or name in REMOVED_SHOPS):
+                                                                             or name in self.removed_shops):
                 fld_enabled = False
             if name in DATA["groups"].get("Upgrades", []) and not self.options.upgrades.value and name != "Dead Ringer":
                 fld_enabled = False
@@ -722,7 +723,8 @@ class FnafWorld(World):
                 continue
             if name == "Progressive Round" and self.options.round_type.value == 1:
                 continue
-            if name in DATA["groups"].get("Nightguards", []) and name not in self.options.nightguard_select.value:
+            guard = name.removeprefix("Progressive Round - ")
+            if guard in DATA["groups"].get("Nightguards", []) and guard not in self.options.nightguard_select.value:
                 continue
             if not self._item_enabled(name, it):
                 continue
@@ -883,14 +885,16 @@ class FnafWorld(World):
     def _token_tree(self):
         return t_or([self._combo_tree([("Minigames", 1)]), ["i", "Tasty Investment", 1] if self._tasty() else T_FALSE])
 
+    def _place_open(self, state, p):
+        return state.has(SALVAGE_ITEMS[p], self.player) and (p != 5 or state.has("Talbert's Files", self.player))
+
     def _bonus_rule(self, anim):
         p, slot = self.bonus_slots[anim]
-        item = SALVAGE_ITEMS[p]
 
         def rule(state):
             if not state.has("Progressive Backdoor Trading", self.player, slot + 1):
                 return False
-            if not state.has(item, self.player):
+            if not self._place_open(state, p):
                 return False
             k = 1 if self.options.open_world.value else self.night_of_salvage[p]
             return all(self.multiworld.get_location(f"FB - Survive Night {j}", self.player).can_reach(state) for j in range(1, k + 1))
@@ -1096,6 +1100,9 @@ class FnafWorld(World):
             if not self.story:
                 return T_TRUE
             return t_and(nights[:1 if self.options.open_world.value else self.night_of_salvage[p]])
+
+        def place_open(p):
+            return t_and([["i", SALVAGE_ITEMS[p], 1], night_reach(p)] + ([["i", "Talbert's Files", 1]] if p == 5 else []))
         for name, d in ACHIEVEMENTS.items():
             if name not in self.locs:
                 continue
@@ -1111,7 +1118,7 @@ class FnafWorld(World):
         locs = {}
         shop = self._shop_tiers()
         out["shop"] = shop
-        access_any = t_or([t_and([["i", it, 1], night_reach(p)]) for p, it in SALVAGE_ITEMS.items()])
+        access_any = t_or([place_open(p) for p in SALVAGE_ITEMS])
         for name, d in self.location_data.items():
             if name not in self.locs:
                 continue
@@ -1127,7 +1134,7 @@ class FnafWorld(World):
                     continue
                 if a in self.bonus_anim:
                     bp, bs = self.bonus_slots[a]
-                    locs[name] = t_and([["i", "Progressive Backdoor Trading", bs + 1], ["i", SALVAGE_ITEMS[bp], 1], night_reach(bp)])
+                    locs[name] = t_and([["i", "Progressive Backdoor Trading", bs + 1], place_open(bp)])
                 elif a in BONUS_ANIM and a not in self.place_assign:
                     locs[name] = access_any
                 else:
@@ -1137,7 +1144,7 @@ class FnafWorld(World):
                 places = found
                 if name == "Upgrade - Talbert's Files":
                     places = [self.salvage_order[2]]
-                opts = [t_and([["i", SALVAGE_ITEMS[p], 1], night_reach(p)]) for p in places]
+                opts = [place_open(p) for p in places]
                 if "Rockstar Freddy" in req and name != "Upgrade - Talbert's Files":
                     opts.append(["i", "Rockstar Freddy", 1])
                 tier = shop.get(name, 0)
@@ -1546,9 +1553,9 @@ class FnafWorld(World):
                 if not state.has("Night 1 Cleared", self.player):
                     return False
                 if self.options.open_world.value:
-                    return any(state.has(item, self.player) for item in SALVAGE_ITEMS.values())
-                for p, item in SALVAGE_ITEMS.items():
-                    if state.has(item, self.player) and state.has(f"Night {self.night_of_salvage[p]} Cleared", self.player):
+                    return any(self._place_open(state, p) for p in SALVAGE_ITEMS)
+                for p in SALVAGE_ITEMS:
+                    if self._place_open(state, p) and state.has(f"Night {self.night_of_salvage[p]} Cleared", self.player):
                         return True
                 return False
 
@@ -1592,8 +1599,8 @@ class FnafWorld(World):
                             return False
                         if has_rf and state.has("Rockstar Freddy", self.player):
                             return True
-                        for p, item, n in place_nights:
-                            if state.has(item, self.player) and (n is None or n.can_reach(state)):
+                        for p, _item, n in place_nights:
+                            if self._place_open(state, p) and (n is None or n.can_reach(state)):
                                 return True
                         return False
 
