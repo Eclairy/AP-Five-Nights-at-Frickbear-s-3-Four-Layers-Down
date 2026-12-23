@@ -133,6 +133,10 @@ ARCADE_ACHIEVEMENTS = {"Achievement - That Much Pizza Can't Possibly Be Healthy"
     "Achievement - Coming For Your Booty": "Pirate Plunder", "Achievement - The Incredible Virtual Circus": "Circus Sorter"}
 
 
+ELEANOR_NEEDS = {3: [("Minigames", 2)], 14: [("Minigames", 1)], 16: [("Ultra Deathcoin", 1), ("Rockstar Chica", 1)],
+                 7: [("Turnaround Ability", 1), ("Flashlight", 1), ("CCTV", 8), ("LeftDoors", 1), ("RightDoors", 1)]}
+
+
 def _build_id_maps():
     base = 1000
     ITEM_IDS[SHOP_ITEM] = 1900
@@ -841,6 +845,9 @@ class FnafWorld(World):
         "Camera 5", "Camera 6", "Camera 7", "Camera 8",
     )
 
+    def _eleanor_tree(self, cid):
+        return self._token_tree() if cid == 1 else self._combo_tree(ELEANOR_NEEDS.get(cid, []))
+
     def _can_take(self, state, anim):
         return not self.options.unlock_animatronics.value or state.has(anim, self.player)
 
@@ -1199,6 +1206,7 @@ class FnafWorld(World):
                     first = fld_cumulative(self.options.fld_difficulty.value, 1, False)
                     parts.append(t_or([["i", "Edwin", 1], ["q", first]]))
                 locs[name] = t_and(parts)
+            out["eleanor"] = {str(c): self._eleanor_tree(c) for c in range(17)}
         out["locs"] = locs
 
         def _fix(t):
@@ -1227,7 +1235,7 @@ class FnafWorld(World):
                     used.add(t[1])
                 for c in t[1:]:
                     walk(c)
-        for t in list(out["survive"].values()) + list(out["custom_base"].values()) + list(out["ach"].values()) + list(out["locs"].values()) + list(out.get("fld", {}).values()) + list(out["counter"].values()):
+        for t in list(out["survive"].values()) + list(out["custom_base"].values()) + list(out["ach"].values()) + list(out["locs"].values()) + list(out.get("fld", {}).values()) + list(out.get("eleanor", {}).values()) + list(out["counter"].values()):
             walk(t)
         for g in used:
             out["groups"][g] = list(self.item_name_groups.get(g, []))
@@ -1656,6 +1664,14 @@ class FnafWorld(World):
                 name = f"FB - Inspect {anim}"
                 if name in self.locs and anim in _BONUS_INSPECT_NAMES:
                     self.locs[name].access_rule = lambda state: True
+
+        for name, loc in self.locs.items():
+            own = (name.split(" - ")[1] if name.startswith("FLD - ") and " - Survive Round " in name
+                   else name[len("Survive a Night with "):-len(" Active")] if name.startswith("Survive a Night with ")
+                   else name[len("FB - Inspect "):] if name.startswith("FB - Inspect ") else None)
+            if own:
+                loc.item_rule = lambda item, prev=loc.item_rule, own=own, pl=self.player: (
+                    not (item.player == pl and item.name == own) and prev(item))
 
         self.multiworld.completion_condition[self.player] = (
             lambda state: state.has("Victory", self.player)
