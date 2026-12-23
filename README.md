@@ -26,7 +26,7 @@ You start with almost nothing. Cameras, doors, flashlight, mask, vents, heater, 
 - Achievements
 - FLD rounds, 10 per nightguard
 - FLD shops: Rockstar Chica, Bonnie, Foxy, Carnie challenges, El Chip trades
-- Jumpscare Sanity: getting jumpscared by each animatronic (90, off by default)
+- Jumpscare Sanity: getting jumpscared by each animatronic that has a jumpscare (69, off by default)
 
 Achievements, minigames and Carnie challenges are a bit easier than in the normal game.
 
@@ -107,7 +107,7 @@ Everything is on by default unless it says otherwise.
 **Checks**
 
 - Upgrades, Night Shop Items, Achievements
-- Minigames: if it's off you have all the minigames from the start and there are no minigame checks.
+- Minigames: if it's off you have all the minigames from the start and there are no minigame checks, except the 5 presents (you need them for the masks).
 - Custom Night: the preset checks.
 - Custom Night Animatronics: make your own Custom Nights and get the "Survive a Night with X" checks. If it's off you only have the presets.
 - Jumpscare Sanity (off): the first jumpscare of each animatronic is a check.
@@ -117,7 +117,7 @@ Everything is on by default unless it says otherwise.
 - Enable Story Mode
 - Story Mode Difficulty: Easy, Normal, Hard (default), Lunatic
 - Story Mode Goal: Slacker, Evil, Money, Good, Ultimate (default)
-- Randomize Animatronics: shuffles which animatronics are in each salvage place. The 4 boss ones don't move.
+- Randomize Animatronics: shuffles which animatronics are in each salvage place. It also picks which 4 you need for the Evil ending.
 - Unlock Animatronics: you need an animatronic's item before you can take it.
 - Unlock Salvage Locations: salvage places need their Access item.
 - Open World (off): go to any salvage place you unlocked from a menu.
