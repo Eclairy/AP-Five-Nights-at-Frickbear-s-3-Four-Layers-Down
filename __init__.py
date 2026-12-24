@@ -1209,6 +1209,9 @@ class FnafWorld(World):
             out["eleanor"] = {str(c): self._eleanor_tree(c) for c in range(17)}
         out["locs"] = locs
 
+        out["goal"] = {"story": self._story_goal_tree(nights) if self.story else T_TRUE,
+                       "fld": self._fld_goal_tree(known) if self.fld else T_TRUE}
+
         def _fix(t):
             if not isinstance(t, list) or not t:
                 return t
@@ -1225,7 +1228,7 @@ class FnafWorld(World):
             if kind in ("a", "o"):
                 return [kind] + [_fix(c) for c in t[1:]]
             return t
-        for _key in ("survive", "custom_base", "ach", "locs"):
+        for _key in ("survive", "custom_base", "ach", "locs", "goal"):
             out[_key] = {k: _fix(v) for k, v in out[_key].items()}
         used = set()
 
@@ -1235,7 +1238,7 @@ class FnafWorld(World):
                     used.add(t[1])
                 for c in t[1:]:
                     walk(c)
-        for t in list(out["survive"].values()) + list(out["custom_base"].values()) + list(out["ach"].values()) + list(out["locs"].values()) + list(out.get("fld", {}).values()) + list(out.get("eleanor", {}).values()) + list(out["counter"].values()):
+        for t in list(out["survive"].values()) + list(out["custom_base"].values()) + list(out["ach"].values()) + list(out["locs"].values()) + list(out.get("fld", {}).values()) + list(out.get("eleanor", {}).values()) + list(out["counter"].values()) + list(out["goal"].values()):
             walk(t)
         for g in used:
             out["groups"][g] = list(self.item_name_groups.get(g, []))
@@ -1297,27 +1300,45 @@ class FnafWorld(World):
                 and self._have(state, "LeftDoors", "RightDoors", "Flashlight", "Mask", "Mini-Game Ability")
                 and (not self._ability_enabled("CCTV") or state.has_group("CCTV", self.player, 8)))
 
-    def _story_camera_combo_requirement(self, state):
-        camera_items = {"Camera Ability", "CCTV"} | {f"Camera {k}" for k in range(1, 9)}
+    def _fld_goal_tree(self, known):
+        return tree_rule(DATA["fld_goals"][self.options.fld_goal.value][1], self, known)
 
-        camera_forcing = {
-            anim
-            for anim, alternatives in SURVIVAL_REQUIREMENTS.items()
-            if alternatives and all(
-                any(item in camera_items for item, _ in combo)
-                for combo in alternatives
-            )
-        }
+    def _story_goal_tree(self, nights):
+        goal = int(self.options.story_goal.value)
+        have = lambda *items: self._combo_tree([(i, 1) for i in items])
+        evil = [have("LeftDoors", "RightDoors", "Camera Ability", "Camera 3", "Camera 6", "Camera 7", "Camera 8", "Vents Ability")]
+        for a in self.goals:
+            j = self.place_assign.get(a)
+            if j is not None:
+                evil += [["c", 1, [a, self._survival_tree(a)]], ["i", SALVAGE_ITEMS[j], 1]]
+                if j in GATE_ITEM:
+                    evil.append(["i", GATE_ITEM[j], 1])
+        j = self.salvage_order[4]
+        members = [a for a in self.item_name_groups.get(f"{PLACE_NAMES[j]} Animatronics", []) if a not in self.goals]
+        money = [["i", "Talbert's Files", 1], ["i", SALVAGE_ITEMS[j], 1],
+                 ["c", int(self.options.story_difficulty.value) + 1] + [[a, self._survival_tree(a)] for a in members]]
+        good = [have("Flashlight", "Mask")] + [["i", f"{m} Mask", 1] for m in MASK_NAMES.values()]
+        ultimate = evil + money + good + [have("LeftDoors", "RightDoors", "Flashlight", "Mask", "Mini-Game Ability")]
+        if self._ability_enabled("CCTV"):
+            ultimate.append(["g", "CCTV", 8])
+        forcing, special = self._camera_forcing()
+        combo = [t_or([["x", a, 1], self._combo_tree([(i, 1)])]) for a, i in special.items() if a != "Plushtrap"]
+        combo.append(t_or([["x", "Plushtrap", 1], have("Flashlight"), have("LeftDoors", "RightDoors")]))
+        no_camera = [["x", a, 1] for a in DATA["story_anim"] if a in forcing and a not in special]
+        return t_and(list(nights) + [[], evil, money, good, ultimate][goal] + [t_or([t_and(no_camera), t_and(combo)])])
+
+    def _camera_forcing(self):
+        camera_items = {"Camera Ability", "CCTV"} | {f"Camera {k}" for k in range(1, 9)}
+        forcing = {a for a, alts in SURVIVAL_REQUIREMENTS.items()
+                   if alts and all(any(i in camera_items for i, _ in combo) for combo in alts)}
+        return forcing, {"Golden Freddy": "Mask", "Plushtrap": "Flashlight", "Yenndo": "Turnaround Ability"}
+
+    def _story_camera_combo_requirement(self, state):
+        camera_forcing, special_requirements = self._camera_forcing()
 
         active = {
             anim for anim in DATA["story_anim"]
             if state.has(anim, self.player)
-        }
-
-        special_requirements = {
-            "Golden Freddy": "Mask",
-            "Plushtrap": "Flashlight",
-            "Yenndo": "Turnaround Ability",
         }
 
         another_forces_camera = any(
