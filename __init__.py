@@ -99,6 +99,21 @@ for _n, _c in (("Progressive Lockdown Protocol", 3), ("Block-1", 1)):
 for _k in range(2, 6):
     DATA["items"].setdefault(f"Night {_k} Cleared", {'cats': ['Event'], 'count': 1, 'prog': True, 'sides': ['EVENT']})
 
+TRAPS = ["Out of Stock Trap", "Felix the Shark Trap", "Into the Pit Trap", "Lonely Freddy Trap", "Blackbird Trap", "Breaking Wheel Trap",
+         "Find Player 2 Trap", "1:35 AM Trap", "Lucky Day Trap", "The Real You Trap", "Sea Bonnies Trap", "Dance With Me Trap"]
+for _n in TRAPS:
+    DATA["items"][_n] = {'cats': ['Traps'], 'count': 0, 'prog': False, 'sides': []}
+DATA["groups"]["Traps"] = list(TRAPS)
+
+ELEANOR = ["Out of Stock", "Felix the Shark", "Into the Pit", "Lonely Freddy", "Blackbird", "Breaking Wheel", "Friendly Face", "The Scoop",
+           "Find Player 2", "1:35 AM", "Lucky Day", "Room For One More", "The Real You", "Sea Bonnies", "Fetch", "Dance With Me", "Together Forever"]
+ELEANOR_NEEDS = {3: [("Minigames", 2)], 14: [("Minigames", 1)], 16: [("Ultra Deathcoin", 1), ("Rockstar Chica", 1)],
+                 7: [("Turnaround Ability", 1), ("Flashlight", 1), ("CCTV", 8), ("LeftDoors", 1), ("RightDoors", 1)]}
+ELEANOR_NOT_FOR = {5: {"William"}, 9: {"The Boss", "Sally"}}
+ELEANOR_MARGIN = {0: 2, 12: 2}
+for _n in ELEANOR:
+    DATA["locations"][f"FLD - Eleanor Challenge - {_n}"] = {"cats": ["Eleanor Challenges"], "region": "FLD", "req": ""}
+
 DATA["items"]["High-Quality Lumber"]["count"] = 0
 DATA["items"]["Distortion Clock"]["count"] = 1
 DATA["locations"]["Survive a Night with Chipper Active"]["req"] = "|Chipper|"
@@ -131,10 +146,6 @@ SHOP_TIERS = 5
 ARCADE_ACHIEVEMENTS = {"Achievement - That Much Pizza Can't Possibly Be Healthy": "Chica's Feeding Frenzy",
     "Achievement - Peoplewatching": "Puppet Patrol", "Achievement - Consider Your Hares Paired": "Hare Pairs",
     "Achievement - Coming For Your Booty": "Pirate Plunder", "Achievement - The Incredible Virtual Circus": "Circus Sorter"}
-
-
-ELEANOR_NEEDS = {3: [("Minigames", 2)], 14: [("Minigames", 1)], 16: [("Ultra Deathcoin", 1), ("Rockstar Chica", 1)],
-                 7: [("Turnaround Ability", 1), ("Flashlight", 1), ("CCTV", 8), ("LeftDoors", 1), ("RightDoors", 1)]}
 
 
 def _build_id_maps():
@@ -290,6 +301,8 @@ class FnafWorld(World):
             cls = ItemClassification.progression if is_prog else ItemClassification.useful
             if name == 'Tokens':
                 cls = ItemClassification.filler
+            elif name in TRAPS:
+                cls = ItemClassification.trap
         else:
             cls = ItemClassification.progression
         return FnafItem(name, cls, None if name in _EVENT_NAMES else ITEM_IDS[name], self.player)
@@ -396,6 +409,10 @@ class FnafWorld(World):
 
             if "FLD Shops" in loc.get("cats", []) and (not self.options.night_shop_items.value
                                                        or any(name == f"FLD - Shop - {s}" for s in self.removed_shops)):
+                continue
+
+            if "Eleanor Challenges" in loc.get("cats", []) and (not self.options.night_shop_items.value
+                                                                or not self._eleanor_guards(ELEANOR.index(name[len("FLD - Eleanor Challenge - "):]))):
                 continue
 
             if "Upgrades" in loc.get("cats", []):
@@ -749,6 +766,9 @@ class FnafWorld(World):
             for p in self.random.sample(useful, min(extra, len(useful))):
                 pool.remove(p)
         pool += [self.create_item('Tokens') for _ in range(open_locs - len(pool))]
+        fillers = [i for i, p in enumerate(pool) if p.name == "Tokens"]
+        for i in self.random.sample(fillers, round(len(fillers) * self.options.trap_percentage.value / 100)):
+            pool[i] = self.create_item(self.random.choice(TRAPS))
         self.multiworld.itempool += pool
 
     def _is_bulk(self, name):
@@ -836,7 +856,29 @@ class FnafWorld(World):
             self.multiworld.push_precollected(item)
 
     def get_filler_item_name(self):
-        return "Tokens"
+        return self.random.choice(TRAPS) if self.random.randint(1, 100) <= self.options.trap_percentage.value else "Tokens"
+
+    def _eleanor_guards(self, cid):
+        return sorted(set(self.options.nightguard_select.value) - ELEANOR_NOT_FOR.get(cid, set()))
+
+    def _eleanor_ways(self, cid):
+        rnd = 3 if cid == 16 else 2
+        for g in self._eleanor_guards(cid):
+            need = fld_cumulative(self.options.fld_difficulty.value, rnd, g == "Henry") + (rnd if g == "Old Man Consequences" else 0)
+            yield g, f"FLD - {g} - Survive Round {rnd}", need + ELEANOR_MARGIN.get(cid, 0)
+
+    def _eleanor_tree(self, cid):
+        return self._token_tree() if cid == 1 else self._combo_tree(ELEANOR_NEEDS.get(cid, []))
+
+    def _eleanor_rule(self, cid):
+        ways = [(g, self.locs[name].access_rule, need) for g, name, need in self._eleanor_ways(cid)]
+
+        def rule(state):
+            if not (self._token_source(state) if cid == 1 else self._combo_ok(ELEANOR_NEEDS.get(cid, []), state)):
+                return False
+            shop = state.has("Eleanor", self.player)
+            return any((shop or g == "Elizabeth") and r(state) and self._fld_count_ok(state, need) for g, r, need in ways)
+        return rule
 
     ABILITY_ITEMS = (
         "Camera Ability", "Vents Ability", "Night Shop Ability", "Mini-Game Ability",
@@ -844,9 +886,6 @@ class FnafWorld(World):
         "Window Ability", "Camera 1", "Camera 2", "Camera 3", "Camera 4",
         "Camera 5", "Camera 6", "Camera 7", "Camera 8",
     )
-
-    def _eleanor_tree(self, cid):
-        return self._token_tree() if cid == 1 else self._combo_tree(ELEANOR_NEEDS.get(cid, []))
 
     def _can_take(self, state, anim):
         return not self.options.unlock_animatronics.value or state.has(anim, self.player)
@@ -1206,7 +1245,13 @@ class FnafWorld(World):
                     first = fld_cumulative(self.options.fld_difficulty.value, 1, False)
                     parts.append(t_or([["i", "Edwin", 1], ["q", first]]))
                 locs[name] = t_and(parts)
-            out["eleanor"] = {str(c): self._eleanor_tree(c) for c in range(17)}
+            out["eleanor"] = {str(c): self._eleanor_tree(c) for c in range(len(ELEANOR))}
+            for c, cname in enumerate(ELEANOR):
+                name = f"FLD - Eleanor Challenge - {cname}"
+                if name in self.locs:
+                    locs[name] = t_and([self._eleanor_tree(c), t_or([
+                        t_and([T_TRUE if g == "Elizabeth" else ["i", "Eleanor", 1], locs[rname], ["q", need]])
+                        for g, rname, need in self._eleanor_ways(c)])])
         out["locs"] = locs
 
         out["goal"] = {"story": self._story_goal_tree(nights) if self.story else T_TRUE,
@@ -1322,7 +1367,7 @@ class FnafWorld(World):
         if self._ability_enabled("CCTV"):
             ultimate.append(["g", "CCTV", 8])
         forcing, special = self._camera_forcing()
-        combo = [t_or([["x", a, 1], self._combo_tree([(i, 1)])]) for a, i in special.items() if a != "Plushtrap"]
+        combo = [t_or([["x", a, 1], self._combo_tree([(i, 1)])]) for a, i in special.items() if a != "Plushtrap" and a in DATA["story_anim"]]
         combo.append(t_or([["x", "Plushtrap", 1], have("Flashlight"), have("LeftDoors", "RightDoors")]))
         no_camera = [["x", a, 1] for a in DATA["story_anim"] if a in forcing and a not in special]
         return t_and(list(nights) + [[], evil, money, good, ultimate][goal] + [t_or([t_and(no_camera), t_and(combo)])])
@@ -1367,12 +1412,6 @@ class FnafWorld(World):
             n1 = dict(self.location_data["FB - Survive Night 1"])
             n1["req"] = "|@CCTV:1|" if self.options.progressive_camera.value else ""
             self.location_data["FB - Survive Night 1"] = n1
-
-        _tf = "Survive a Night with Toy Freddy Active"
-        if _tf in self.location_data and self.options.minigames.value:
-            _d = dict(self.location_data[_tf])
-            _d["req"] = f"({_d['req']}) AND |@Minigames:8|" if _d.get("req") else "|@Minigames:8|"
-            self.location_data[_tf] = _d
 
         for name, loc in self.location_data.items():
             if name not in self.locs:
@@ -1541,6 +1580,11 @@ class FnafWorld(World):
                     return bool(ok) and (state.has("Edwin", self.player) or self._fld_count_ok(state, first))
 
                 loc.access_rule = money_rule
+
+            for c, cname in enumerate(ELEANOR):
+                loc = self.locs.get(f"FLD - Eleanor Challenge - {cname}")
+                if loc is not None:
+                    loc.access_rule = self._eleanor_rule(c)
 
         for name, game in ARCADE_ACHIEVEMENTS.items():
             board = f"FB - Collect {game} Arcade Board"

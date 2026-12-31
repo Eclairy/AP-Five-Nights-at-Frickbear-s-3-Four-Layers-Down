@@ -144,6 +144,15 @@ class CustomNightAnimatronics(Toggle):
     default = 1
 
 
+class TrapPercentage(Range):
+    """Share of the filler items replaced by traps. A trap is one of Eleanor's challenges: it lasts until the end of the night or your death.
+    Only one trap is active at a time, the others wait for the next nights."""
+    display_name = "Trap Percentage"
+    range_start = 0
+    range_end = 100
+    default = 0
+
+
 class DeathLinkAmnesty(Range):
     """Number of deaths ignored before a Death Link is sent. 0 sends a Death Link on every death."""
     display_name = "Death Link Amnesty"
@@ -291,6 +300,7 @@ class FnafOptions(PerGameCommonOptions):
     achievements: Achievements
     jumpscare_sanity: JumpscareSanity
     fast_early_nights: FastEarlyNights
+    trap_percentage: TrapPercentage
     death_link: DeathLink
     death_link_amnesty: DeathLinkAmnesty
     start_with_random_ability: StartWithRandomAbility
@@ -335,6 +345,7 @@ fnaf_option_groups = [
             Achievements,
             JumpscareSanity,
             FastEarlyNights,
+            TrapPercentage,
             DeathLink,
             DeathLinkAmnesty,
         ],

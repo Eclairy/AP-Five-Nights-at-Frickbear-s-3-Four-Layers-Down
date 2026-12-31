@@ -26,6 +26,7 @@ You start with almost nothing. Cameras, doors, flashlight, mask, vents, heater, 
 - Achievements
 - FLD rounds, 10 per nightguard
 - FLD shops: Rockstar Chica, Bonnie, Foxy, Carnie challenges, El Chip trades
+- Eleanor's challenges, one for each challenge you beat in FLD (17, needs Night Shop Items on)
 - Jumpscare Sanity: getting jumpscared by each animatronic that has a jumpscare (69, off by default)
 
 Achievements, minigames and Carnie challenges are a bit easier than in the normal game.
@@ -138,6 +139,7 @@ Everything is on by default unless it says otherwise.
 - Fast Early Nights: nights 1-2 and rounds 1-5 are faster and harder, so the start is less boring.
 - Death Link (off)
 - Death Link Amnesty: how many deaths are ignored before it sends one, 0 to 10 (default 1).
+- Trap Percentage: how much of the filler is replaced by traps, 0 to 100 (default 0). Traps are Eleanor's challenges and last until the end of the night or your death.
 
 ## Install
 
