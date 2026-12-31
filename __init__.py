@@ -69,6 +69,7 @@ for _sn, (_label, _count) in SHOP_CHECKS.items():
     for _k in range(1, _count + 1):
         DATA["locations"].setdefault(f"FLD - {_label} #{_k}", {"cats": ["FLD Shops"], "region": "FLD", "req": f"|{_sn}|"})
 REMOVED_ITEMS = {"Ultra Beartrap", "Ultra Doorway"}
+DUPLICATE_CARTRIDGES = {"Mangle Cartridge", "Cupcake Cartridge", "Animdude Cartridge"}
 for _n, _c in (("Progressive Mini-Reaper", 2), ("Spawnkiller", 1)):
     DATA["items"].setdefault(_n, {**DATA["items"]["Fuzzy Dice"], "count": _c})
     DATA["locations"].setdefault(f"Upgrade - {_n}", dict(DATA["locations"]["Upgrade - Fuzzy Dice"]))
@@ -736,7 +737,7 @@ class FnafWorld(World):
 
         pool = []
         for name, it in DATA["items"].items():
-            if name in EXCLUDED_UPGRADES:
+            if name in EXCLUDED_UPGRADES or name in DUPLICATE_CARTRIDGES:
                 continue
             if name == "Dead Ringer" and self.fld and self.options.fld_goal.value not in (1, 3):
                 continue
