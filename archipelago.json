@@ -1,0 +1,5 @@
+{
+  "game": "<Exact game name from __init__.py>",
+  "authors": ["Eclairy"],
+  "world_version": "1.0.0"
+}
